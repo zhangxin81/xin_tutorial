@@ -44,6 +44,15 @@ folders own the theme, task numbers own the order; never renumber tasks.
   negative results (TMA staging, cache hints, inline PTX, benchmark-aware
   caches) and a reproducible NCU capture/analysis workflow with kept raw
   CSV/SASS evidence; B200 (SM100) task, single GPU.
+- `kernel/11_ft_layernorm_reduction_paths_ncu/`: CUDA C++ single-file
+  comparison of three LayerNorm reduction paths (block-per-row stable
+  two-pass, warp-per-row, block-per-row joint moments) with CPU double
+  reference, error stats, CUDA Event timing, and an NCU workflow that
+  reconciles the paper account (warp reductions / block syncs) against
+  static `BAR.SYNC`/`SHFL` SASS counts and dynamic instruction counts, plus
+  a cancellation-stress experiment demonstrating the E[x^2] - E[x]^2
+  precision collapse; recorded H20 evidence kept under `reports/`; any
+  single GPU (Volta+), recorded on SM90.
 
 - `references/`: archive of third-party public materials (classic slides,
   papers). Not original tasks — never assign task numbers here. Each entry

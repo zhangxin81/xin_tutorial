@@ -14,7 +14,7 @@
 |---|---|---|
 | [`communication/`](communication/) | **通信**：多卡互联与计算通信融合——NCCL/NVSHMEM/P2P、集合通信、copy engine | 01~04 |
 | [`cuda/`](cuda/) | **CUDA**：编程模型与运行时特性——stream/event、Graph、launch 机制、内存 API、NCU 剖析 | 05~09 |
-| [`kernel/`](kernel/) | **Kernel**：kernel 编写与优化——warp primitives、Triton/CUTLASS、融合策略 | 10 |
+| [`kernel/`](kernel/) | **Kernel**：kernel 编写与优化——warp primitives、Triton/CUTLASS、融合策略 | 10~11 |
 | `fundamentals/`（规划中） | **基础**：体系结构与系统底座——SM/warp 结构、内存层级、带宽与延迟、数值格式 | — |
 | `parallelism/`（规划中） | **并行策略**：模型与张量怎么切——DP/TP/SP/PP/EP、ZeRO/FSDP、分片与重分片 | — |
 | `systems/`（规划中） | **系统**：推理/训练框架机制——continuous batching、PagedAttention、KV cache 管理与调度 | — |
@@ -52,6 +52,7 @@
 | 目录 | 主题 | 来源教程 | 语言 | 额外依赖 |
 |---|---|---|---|---|
 | [`kernel/10_b200_fused_add_rmsnorm_ncu/`](kernel/10_b200_fused_add_rmsnorm_ncu/) | B200 上 fused add+RMSNorm 的完整优化阶梯：Triton→CUTE DSL→CUDA C++→CUDA Graph，含 TMA/cache hint/inline PTX 等负例与 NCU 分析全流程 | 《24 小时冲上 NVIDIA kernel 榜单第 15：一次 Agent 自动寻优的完整拆解》（待发布） | Python + CUDA C++ | torch+triton；021 需 CUTLASS Python DSL；NCU 采集需 B200 |
+| [`kernel/11_ft_layernorm_reduction_paths_ncu/`](kernel/11_ft_layernorm_reduction_paths_ncu/) | LayerNorm 三条归约路径（block 两遍 / warp-per-row / 联合矩）的 H20 实测与 NCU 对账：BAR.SYNC 4/2/0 与源码同步账一致，消减误差 max_abs 1706 的机制复现 | 《FasterTransformer v5.3 中的 normalization 优化：少同步、少归约，以及数值代价》（待发布） | CUDA C++ | 仅 nvcc+NCU；单 GPU |
 
 三条内容主线，恰好对应现有三个门类：
 
@@ -65,7 +66,9 @@
   调度族和 tile 该怎么选"。全部单 GPU 即可运行；
 - **Kernel**：10 从零打完一条真实算子（fused add+RMSNorm）的优化阶梯——
   先锁语义（两个 BF16 舍入点），再从官方 Triton 基线一路走到 CUDA Graph，
-  正例与负例同样留档，NCU 报告贯穿每个版本的去留判断。单 GPU 即可运行。
+  正例与负例同样留档，NCU 报告贯穿每个版本的去留判断；11 则把"纸面账对
+  SASS"的方法用到 LayerNorm 三条归约路径上，同步/指令/DRAM 三笔账逐一对
+  实测，连消减误差的退化机制都能从数字里读出来。单 GPU 即可运行。
 
 ## 使用方式
 
@@ -121,6 +124,17 @@ README 里有对应的 nsys 命令）。
   首份收录 Mark Harris《Optimizing Parallel Reduction in CUDA》讲稿
   （CUDA 并行归约 7 级优化经典教程，版权归 NVIDIA 所有，仅供学习交流，
   侵权请联系删除）。
+- 2026-09-29：新增任务 11_ft_layernorm_reduction_paths_ncu（`kernel/`，配套
+  《FasterTransformer v5.3 中的 normalization 优化》）：LayerNorm 三条归约
+  路径（block 两遍 / warp-per-row / 联合矩）的 H20 实测与 NCU 对账——SASS
+  `BAR.SYNC` 4/2/0 与源码同步账逐条对上，动态指令数 32%/81%，DRAM 读不随
+  遍历数变化的 L2 解释，联合矩消减误差 max_abs≈1706 的机制复现；附 Event
+  计时/误差/NCU 完整证据文件（raw.csv、SASS 反汇编入库）。
+- 2026-09-29：`references/` 收录第二份资料：NVIDIA《Faster Transformer for
+  Giant NLP Model Inference》培训讲义（BoYang Hsueh，2023-02-09，56 页），
+  即任务 11 配套文章的原始出处——normalization 三条路径、GEMM 累加类型、
+  K/V cache 与 INT8 weight-only 量化都在其中；仅供学习交流，版权归原作者
+  所有，侵权请联系删除。
 
 ## 参考资料
 

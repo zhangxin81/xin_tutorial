@@ -1,0 +1,21 @@
+gpu,name=NVIDIA H20,cc=9.0
+config,rows=4096,cols=1024,iters=300,warmup=50,epsilon=9.99999975e-06,offset=0,scale=1
+cpu_reference_seconds,0.049571
+kernel,avg_ms,nominal_gbps,max_abs,rms,nonfinite
+block2,0.019677,2557.877,7.5222659e-07,5.67652721e-08,0
+warp,0.010628,4735.878,7.41862854e-07,5.66404056e-08,0
+joint,0.016745,2003.814,7.28460569e-07,5.79833238e-08,0
+gpu,name=NVIDIA H20,cc=9.0
+config,rows=65536,cols=128,iters=300,warmup=50,epsilon=9.99999975e-06,offset=0,scale=1
+cpu_reference_seconds,0.064799
+kernel,avg_ms,nominal_gbps,max_abs,rms,nonfinite
+block2,0.163278,616.516,7.59967631e-07,5.64118793e-08,0
+warp,0.030320,3319.994,7.59967631e-07,5.65150421e-08,0
+joint,0.138834,483.374,7.73262486e-07,5.80676093e-08,0
+gpu,name=NVIDIA H20,cc=9.0
+config,rows=4096,cols=1024,iters=300,warmup=50,epsilon=9.99999975e-06,offset=10000,scale=1
+cpu_reference_seconds,0.045601
+kernel,avg_ms,nominal_gbps,max_abs,rms,nonfinite
+block2,0.019683,2557.128,0.00136668881,0.000440434037,0
+warp,0.010719,4695.677,0.00156739719,0.000467824259,0
+joint,0.016757,2002.411,1706.3385,214.084402,0
