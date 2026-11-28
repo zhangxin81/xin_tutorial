@@ -68,3 +68,13 @@ def test_brief_hotspot_returns_before_the_first_post_shift_update():
     assert [phase("brief", s, 32, 16) for s in (31, 32, 47, 48)] == [0, 1, 1, 0]
     assert phase("persistent", 48, 32, 16) == 1
     assert phase("steady", 48, 32, 16) == 0
+
+
+def test_upstream_layout_score_uses_one_copy_of_logical_load():
+    import torch
+
+    from moe_lab.deepinfer_eplb import layout_score
+
+    counts = torch.tensor([[[8, 2, 2]]])
+    across = torch.tensor([[[0, 1], [0, 2]]])
+    assert layout_score(counts, across).tolist() == [6]

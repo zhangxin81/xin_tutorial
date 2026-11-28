@@ -4,7 +4,7 @@
 
 [双 H100 测量记录](reports/README.md) · [vLLM / DeepInfer 源码对照](docs/sources.md)
 
-**进阶实验：** [48 层 × 512 专家 EP4](docs/wide.md) · [四张 H100 的三组数据与七张图](reports/ep4/README.md)
+**进阶实验：** [48 层 × 512 专家 EP4](docs/wide.md) · [四张 H100 的三组数据与七张图](reports/ep4/README.md) · [八张 H100：动态副本何时划算](reports/ep8/report.md)
 
 代码不依赖 vLLM、DeepInfer 或模型权重。核心实现约 320 行 Python，另外提供实验入口、测试和画图工具。只保留这条路径：
 

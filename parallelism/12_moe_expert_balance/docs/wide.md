@@ -83,3 +83,43 @@ ep4 bench --deepinfer-src /tmp/deepinfer-eplb --tokens 512 --skew mild \
 不包含卡内拷贝，也不是硬件采样到的链路总字节数。镜像缓冲可复用，
 初始化和首轮布局不计时。这个对照用的是 Demo 的路由、前向和重排时机，
 不测 DeepInfer 服务吞吐，也未开启专家副本。
+
+## 八卡对照：热点一直不变、换了以后持续、只出现一阵
+
+这组单独用 `moe_lab.eplb_scenarios`，每层 512 个逻辑专家加 8 个副本槽位，
+每张卡放 65 份权重。固定版在开始前按 A 流量排一次，动态版使用同一初始布局；
+两个方案都用 DeepInfer 的公开放置和镜像搬运函数。另一个参考方案在 A/B 切换时
+使用独立样本预先算好的布局，并把切换的搬运放在计时之外。它用来衡量换好以后的
+前向时间，不代表在线方案实际吞吐。
+
+第 32 步把热门专家换成另一批。为了做出清楚的对照，这批专家特意从 A 布局的同一
+张卡上选出来。一组让它们一直热到实验结束，另一组只热 16 步，再回到 A。
+动态版每隔 16 步检查，窗口为过去 8 步，保留大 Demo 的 5% 计数门槛。
+初始校准和参考布局各用独立样本；正式计时每种流量循环使用固定的 16 批，
+保证各版本拿到同一批输入。这些是方便复跑的合成流量，不是真实模型请求。
+
+先按上一节准备固定提交的 DeepInfer 源码。在 **同节点八张 NVLink GPU** 上运行：
+
+```bash
+export OMP_NUM_THREADS=1 NCCL_NET_PLUGIN=none NCCL_P2P_LEVEL=NVL
+.venv/bin/python -m torch.distributed.run --rdzv_backend=c10d \
+  --rdzv_endpoint=127.0.0.1:0 --local-addr=127.0.0.1 --nproc_per_node=8 \
+  -m moe_lab.eplb_scenarios --deepinfer-src /tmp/deepinfer-eplb \
+  --output runs/eplb8.json
+```
+
+每步记录最慢 rank 的用时、算布局和搬运合计时间、跨卡所需的权重字节、
+负载比和跨卡的专家分配次数。时间计入在线版的算布局和搬运，
+初始布置及换回基准布局核对结果不计时。权重字节不是链路计数器读数。
+
+大批量复测只跑持续热点。第 32 步仍切换热点，但总步数和检查间隔都与上面的实验不同：
+
+```bash
+.venv/bin/python -m torch.distributed.run --rdzv_backend=c10d \
+  --rdzv_endpoint=127.0.0.1:0 --local-addr=127.0.0.1 --nproc_per_node=8 \
+  -m moe_lab.eplb_scenarios --deepinfer-src /tmp/deepinfer-eplb \
+  --scenario persistent --tokens 512 --steps 192 --interval 32 \
+  --output runs/eplb8-large.json
+```
+
+[查看八卡结果、逐步数据和图](../reports/ep8/report.md)。
