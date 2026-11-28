@@ -6,6 +6,7 @@ requires-python = ">=3.10"
 dependencies = ["torch>=2.5"]
 
 [project.optional-dependencies]
+wide = ["numpy>=1.26"]
 dev = ["pytest>=8", "ruff>=0.9", "matplotlib>=3.9", "pillow>=11", "markdown>=3.7"]
 
 [build-system]
