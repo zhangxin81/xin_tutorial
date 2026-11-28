@@ -26,7 +26,12 @@ def traffic(a, step):
     block = (layers * 3 + (step >= a.steps // 2)) % a.ranks
     noise = np.random.default_rng(a.seed + 1).normal(0, 0.65, (a.layers, a.experts))
     hot = np.arange(a.experts)[None, :] // capacity == block[:, None]
-    noise += hot * 1.65
+    if getattr(a, "skew", "stress") == "mild":
+        # Spread the skew across layers instead of making every layer a worst case.
+        strength = 0.05 + 0.53 * ((layers * 17) % 48) / 47
+        noise += hot * strength[:, None]
+    else:
+        noise += hot * 1.65
     gumbel = rng.gumbel(size=(a.layers, a.ranks * a.tokens, a.experts)).astype(
         np.float32
     )
@@ -321,6 +326,7 @@ def main():
     p.add_argument("--ranks", type=int, default=4)
     p.add_argument("--repeats", type=int, default=3)
     p.add_argument("--seed", type=int, default=17)
+    p.add_argument("--skew", choices=("stress", "mild"), default="stress")
     p.add_argument("--window", type=int, default=4)
     p.add_argument("--interval", type=int, default=4)
     p.add_argument("--warmup", type=int, default=2)
