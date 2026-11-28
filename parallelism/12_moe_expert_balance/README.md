@@ -2,6 +2,8 @@
 
 **高阶 · 并行策略**。用一个小 MoE 层观察专家不均衡，再依次加上静态布局、动态重排和热点副本。没用过专家并行也可以跟做：先跑 CPU 计数，再看多卡执行。
 
+[双 H100 测量记录](reports/README.md) · [vLLM / DeepInfer 源码对照](docs/sources.md)
+
 代码不依赖 vLLM、DeepInfer 或模型权重。核心实现约 320 行 Python，另外提供实验入口、测试和画图工具。只保留这条路径：
 
 ```text
@@ -39,26 +41,26 @@ uv pip install --python .venv/bin/python -e '.[dev]'
 
 # 先检查输出、迁移和空消息路径。
 .venv/bin/python -m torch.distributed.run \
-  --rdzv_backend=static --master_addr=127.0.0.1 --master_port=29501 \
+  --rdzv_backend=c10d --rdzv_endpoint=127.0.0.1:0 --local-addr=127.0.0.1 \
   --nproc_per_node=2 -m moe_lab.run check \
   --tokens 17 --hidden 64 --intermediate 128 --output runs/check
 
 # 同一批路由比较三种布局；自动轮换执行顺序、重复三次。
 .venv/bin/python -m torch.distributed.run \
-  --rdzv_backend=static --master_addr=127.0.0.1 --master_port=29501 \
+  --rdzv_backend=c10d --rdzv_endpoint=127.0.0.1:0 --local-addr=127.0.0.1 \
   --nproc_per_node=2 -m moe_lab.run bench \
   --output runs/main
 
 .venv/bin/python -m moe_lab.report runs/main
 ```
 
-双击 `runs/main/report.html` 查看曲线。原始数据在 `steps.csv`，参数和软件版本在 `environment.json`，所有汇总都能由原始 CSV 重算。多人同时在一台机器上运行时，为各实验选择不同端口。
+双击 `runs/main/report.html` 查看曲线。原始数据在 `steps.csv`，参数和软件版本在 `environment.json`，所有汇总都能由原始 CSV 重算。这里让 PyTorch 自动选取空闲的本地端口，避免与同机任务争抢固定端口。
 
 CPU 也能检查完整通信与数值路径，换成 Gloo 后端：
 
 ```bash
 .venv/bin/python -m torch.distributed.run \
-  --rdzv_backend=static --master_addr=127.0.0.1 --master_port=29501 \
+  --rdzv_backend=c10d --rdzv_endpoint=127.0.0.1:0 --local-addr=127.0.0.1 \
   --nproc_per_node=2 -m moe_lab.run check --device cpu \
   --tokens 17 --hidden 32 --intermediate 64 --output runs/cpu-check
 ```
@@ -75,7 +77,7 @@ CPU 也能检查完整通信与数值路径，换成 Gloo 后端：
 | 三块矩阵如何组成一个专家 | `layer.ffn` |
 | DeepInfer 的思路在 Demo 中保留了哪些 | [源码对照](docs/sources.md) |
 
-`static` 和 `dynamic` 都从独立的校准流量开始。静态布局随后保持不变；动态布局保留近期计数窗口，每隔 `interval` 步尝试重排，预计计数目标至少改善 5% 才搬运。主实验默认 `extra=0`，因此三种策略保存相同数量的专家。
+`static` 和 `dynamic` 都从独立的校准流量开始。静态布局随后保持不变；动态布局保留近期计数窗口，每隔 `interval` 步尝试重排，预计计数目标改善超过 5% 才搬运。主实验默认 `extra=0`，因此三种策略保存相同数量的专家。
 
 ## 热点变化后，静态布局可能失效
 
@@ -92,12 +94,12 @@ CPU 也能检查完整通信与数值路径，换成 Gloo 后端：
 
 ```bash
 .venv/bin/python -m torch.distributed.run \
-  --rdzv_backend=static --master_addr=127.0.0.1 --master_port=29501 \
+  --rdzv_backend=c10d --rdzv_endpoint=127.0.0.1:0 --local-addr=127.0.0.1 \
   --nproc_per_node=2 -m moe_lab.run check \
   --tokens 17 --hidden 64 --intermediate 128 --extra 2 --output runs/check-replicas
 
 .venv/bin/python -m torch.distributed.run \
-  --rdzv_backend=static --master_addr=127.0.0.1 --master_port=29501 \
+  --rdzv_backend=c10d --rdzv_endpoint=127.0.0.1:0 --local-addr=127.0.0.1 \
   --nproc_per_node=2 -m moe_lab.run bench \
   --scenario single-hot --extra 2 --output runs/replicas
 .venv/bin/python -m moe_lab.report runs/replicas
@@ -115,6 +117,19 @@ CPU 也能检查完整通信与数值路径，换成 Gloo 后端：
 - **peak_allocated_bytes**：PyTorch 张量峰值，包含实验输入和重排临时张量，不包含整个 CUDA context 的显存。
 
 这个 Demo 每步都做接收计数汇总并同步，吞吐反映带观测开销的教学 MoE 层。它没有 attention、KV cache、请求调度、量化或服务接口，不能把结果换成生产模型 QPS。
+
+## 两张 H100 上，负载更匀不总会更快
+
+| 场景（每卡输入） | 比较 | 平均负载比 | 整层吞吐中位数（千 token/s） |
+| --- | --- | ---: | ---: |
+| 稳定热点，2,048 token | 连续 → 静态 | 1.702 → 1.007 | 517.5 → 588.3（+13.7%） |
+| 稳定热点，64 token | 连续 → 静态 | 1.702 → 1.035 | 68.0 → 66.0（未提速） |
+| 热点切换，2,048 token | 静态 → 动态 | 1.353 → 1.093 | 557.7 → 585.6（+5.0%） |
+
+热点切换后，动态版在第 40 步重排，每轮一次；三轮测到的搬运时间在 0.80–0.92 ms，
+单次广播 48 MiB 权重。稳定热点的静态版有一轮比连续基线慢，三轮都保留。
+上表是同一个教学层的实测，不代表完整推理服务吞吐。
+[查看每轮结果、BF16 正确性和重跑命令](reports/README.md)。
 
 ## 测试与来源
 

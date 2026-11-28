@@ -4,7 +4,7 @@
 
 ## 静态布局参考 vLLM 的装箱方法
 
-[vLLM DefaultEplbPolicy](https://github.com/vllm-project/vllm/blob/09a982f0f1fa401f9a26472984ee09c5ecf84695/vllm/distributed/eplb/policy/default.py) 中的 `balanced_packing` 按负载降序，把专家分给当前最轻、仍有槽位的 GPU。Demo 的 `rebalance(..., step_aware=False)` 先把历史计数相加，再按相同思路放置。每卡槽位数相等。
+[vLLM DefaultEplbPolicy](https://github.com/vllm-project/vllm/blob/09a982f0f1fa401f9a26472984ee09c5ecf84695/vllm/distributed/eplb/policy/default.py) 中的 `balanced_packing` 按负载降序，把专家分给当前最轻、仍有槽位的 GPU。Demo 的 `rebalance(..., step_aware=False)` 先把历史计数相加，再尝试每个未满的 GPU，选择预计最忙 GPU 接收量最小的放法。每卡槽位数相等。
 
 ## 动态布局保留 DeepInfer 的逐 step 目标
 
@@ -30,7 +30,7 @@ Demo 用普通 Python 循环把两个目标直接写出来。它没有搬用 Dee
 
 [DeepInfer EPLB runtime](https://github.com/deepseek-ai/DeepInfer/blob/a679bb86ce36e883a98a97733492b686e5b9a08e/deepinfer/model_executor/eplb/__init__.py) 从物理槽位计数恢复逻辑专家计数，再在 EP 组中汇总。Demo 同样从接收端的槽位计数出发，按当前映射相加，再 `all_reduce`。窗口只包含已经执行过的 step，不包含下一批流量。
 
-Demo 为了逐步观测，每个 step 都汇总计数；DeepInfer 在重排时汇总窗口。Demo 增加了计数目标至少改善 5% 才搬运的门槛，并让同一卡上保留的专家尽量不换槽位。这些是教学实现的选择，不是 DeepInfer 的默认行为。
+Demo 为了逐步观测，每个 step 都汇总计数；DeepInfer 在重排时汇总窗口。Demo 增加了计数目标改善超过 5% 才搬运的门槛，并让同一卡上保留的专家尽量不换槽位。这些是教学实现的选择，不是 DeepInfer 的默认行为。
 
 ## 权重先搬完，布局才生效
 
