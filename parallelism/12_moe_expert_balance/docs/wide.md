@@ -1,5 +1,7 @@
 # 大场景：48 层、512 专家、EP4
 
+[实测数据和配图](../reports/ep4/README.md)。
+
 小例子仍是章节的起点。这个入口把工作负载放大到 48 个 routed MoE 层，每层
 512 个逻辑专家、Top-10、hidden 2560、expert intermediate 640。同机四卡上
 每卡每层 128 个专家，不增加副本。BF16 专家权重共 225 GiB，每卡约 56.25 GiB；
@@ -28,7 +30,7 @@ uv pip install --python .venv/bin/python -e '.[dev,wide]'
 
 ## 同机 EP4 GPU 基准
 
-需要支持 BF16 `torch._grouped_mm` 的 CUDA PyTorch。先用小规格验证环境，
+需要支持 BF16 `torch._grouped_mm` 的 CUDA PyTorch；实测使用 PyTorch 2.14.0+cu130。先用小规格验证环境，
 再测完整规格；每种策略各跑三轮，轮换顺序。
 
 ```bash
@@ -42,6 +44,7 @@ ep4 bench --tokens 24 --steps 4 --window 2 --interval 1 --layers 4 \
   --experts 32 --topk 4 --hidden 256 --mid 128 --repeats 1 --output runs/wide-smoke.json
 ep4 bench --tokens 512 --output runs/wide-large.json
 ep4 bench --tokens 32 --output runs/wide-small.json
+ep4 bench --skew mild --tokens 512 --output runs/wide-mild.json
 ```
 
 输出每步最慢 rank 的整栈毫秒数、在线布局规划、同步迁移、传给 NCCL 的跨卡权重
