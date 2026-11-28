@@ -16,12 +16,12 @@
 | [`cuda/`](cuda/) | **CUDA**：编程模型与运行时特性——stream/event、Graph、launch 机制、内存 API、NCU 剖析 | 05~09 |
 | [`kernel/`](kernel/) | **Kernel**：kernel 编写与优化——warp primitives、Triton/CUTLASS、融合策略 | 10~11 |
 | `fundamentals/`（规划中） | **基础**：体系结构与系统底座——SM/warp 结构、内存层级、带宽与延迟、数值格式 | — |
-| `parallelism/`（规划中） | **并行策略**：模型与张量怎么切——DP/TP/SP/PP/EP、ZeRO/FSDP、分片与重分片 | — |
+| [`parallelism/`](parallelism/) | **并行策略**：模型与张量怎么切，跨卡工作量怎么分 | 12 |
 | `systems/`（规划中） | **系统**：推理/训练框架机制——continuous batching、PagedAttention、KV cache 管理与调度 | — |
 
 新任务按文章主线就近归入现有门类；规划中的门类随各自**首个任务**落地建
 目录；再往后仍有装不下的新主题（如性能分析方法论、数值算法）时照此扩展，
-并同步更新本表与下方索引。编号从 11 继续往下排。
+并同步更新本表与下方索引。编号从 12 继续往下排。
 
 另有 [`references/`](references/) 目录收录第三方经典公开资料存档（非原创
 任务，不占编号），收录原则与免责声明见其 README。
@@ -54,7 +54,13 @@
 | [`kernel/10_b200_fused_add_rmsnorm_ncu/`](kernel/10_b200_fused_add_rmsnorm_ncu/) | B200 上 fused add+RMSNorm 的完整优化阶梯：Triton→CUTE DSL→CUDA C++→CUDA Graph，含 TMA/cache hint/inline PTX 等负例与 NCU 分析全流程 | 《24 小时冲上 NVIDIA kernel 榜单第 15：一次 Agent 自动寻优的完整拆解》（待发布） | Python + CUDA C++ | torch+triton；021 需 CUTLASS Python DSL；NCU 采集需 B200 |
 | [`kernel/11_ft_layernorm_reduction_paths_ncu/`](kernel/11_ft_layernorm_reduction_paths_ncu/) | LayerNorm 三条归约路径（block 两遍 / warp-per-row / 联合矩）的 H20 实测与 NCU 对账：BAR.SYNC 4/2/0 与源码同步账一致，消减误差 max_abs 1706 的机制复现 | 《FasterTransformer v5.3 中的 normalization 优化：少同步、少归约，以及数值代价》（待发布） | CUDA C++ | 仅 nvcc+NCU；单 GPU |
 
-三条内容主线，恰好对应现有三个门类：
+### 并行策略 · parallelism/
+
+| 目录 | 主题 | 难度 | 语言 | 额外依赖 |
+|---|---|---|---|---|
+| [`parallelism/12_moe_expert_balance/`](parallelism/12_moe_expert_balance/) | MoE 专家并行负载均衡：连续摆放、静态重排、动态迁移与热点副本 | 高阶，CPU 计数可直接入门 | Python | 计数仅标准库；通信验证需 PyTorch；GPU 实验需同机两卡 |
+
+各门类关注的问题不同：
 
 - **通信**：01~04 合起来覆盖跨 GPU 计算通信融合的四种粒度（从粗到细）：
   stream overlap → GEMM prologue/epilogue 融合 → kernel 内 warp 分工 →
@@ -68,7 +74,8 @@
   先锁语义（两个 BF16 舍入点），再从官方 Triton 基线一路走到 CUDA Graph，
   正例与负例同样留档，NCU 报告贯穿每个版本的去留判断；11 则把"纸面账对
   SASS"的方法用到 LayerNorm 三条归约路径上，同步/指令/DRAM 三笔账逐一对
-  实测，连消减误差的退化机制都能从数字里读出来。单 GPU 即可运行。
+  实测，连消减误差的退化机制都能从数字里读出来。单 GPU 即可运行；
+- **并行策略**：12 把同一批 MoE 路由交给三种专家布局，分别看 rank 接收计数、专家计算与整步时间。CPU 可以先复现热点和迁移决策，两张 GPU 才能测跨卡效果。
 
 ## 使用方式
 
@@ -93,6 +100,7 @@ README 里有对应的 nsys 命令）。
 
 不定期更新；新任务目录上线或已有任务修订都会记在这里。
 
+- 2026-11-28：新增高阶任务 12_moe_expert_balance（`parallelism/`）：复现 MoE 专家并行不均衡，比较静态重排和动态迁移，另有热点副本实验。
 - 2026-08-24：初始发布。任务 01~04（配套《GPU 计算与通信融合入门：术语、
   资源模型与四套可运行代码》），每个任务独立目录、独立环境说明。
 - 2026-09-02：新增任务 05_cuda_graph_pitfalls（配套《CUDA Graph：一次录制、
@@ -143,4 +151,4 @@ README 里有对应的 nsys 命令）。
 
 ## License
 
-MIT
+MIT。任务 12 保留其独立的 [Apache-2.0 许可证](parallelism/12_moe_expert_balance/LICENSE)。

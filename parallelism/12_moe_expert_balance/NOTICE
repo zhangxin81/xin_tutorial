@@ -1,0 +1,13 @@
+MoE Balance Lab
+Copyright 2026 MoE Balance Lab contributors
+
+This repository is an original teaching implementation informed by:
+- vLLM's DefaultEplbPolicy and expert-parallel deployment documentation
+  (vllm-project/vllm, Apache-2.0).
+- DeepInfer's EPLB policy, runtime statistics, and weight-shuffle implementation
+  (deepseek-ai/DeepInfer, Apache-2.0).
+
+No inference engine or upstream implementation is vendored. The algorithmic
+relationship and deliberate simplifications are documented in docs/sources.md.
+Code and writing were developed with AI assistance and require human review
+before reuse in a production system.

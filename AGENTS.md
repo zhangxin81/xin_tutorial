@@ -53,6 +53,10 @@ folders own the theme, task numbers own the order; never renumber tasks.
   a cancellation-stress experiment demonstrating the E[x^2] - E[x]^2
   precision collapse; recorded H20 evidence kept under `reports/`; any
   single GPU (Volta+), recorded on SM90.
+- `parallelism/12_moe_expert_balance/`: standalone PyTorch MoE expert
+  parallelism lab with dependency-free routing counts, static and dynamic
+  placement, weight migration and hot replicas. CPU correctness uses Gloo;
+  GPU performance needs two GPUs on one node.
 
 - `references/`: archive of third-party public materials (classic slides,
   papers). Not original tasks — never assign task numbers here. Each entry
@@ -61,9 +65,7 @@ folders own the theme, task numbers own the order; never renumber tasks.
   (copyright stays with the owner; remove on request).
 
 Planned categories with no tasks yet: `fundamentals/` (architecture and systems basics, e.g. SM/warp structure,
-memory hierarchy, bandwidth/latency, numeric formats), `parallelism/`
-(parallelism strategies, e.g. DP/TP/SP/PP/EP, ZeRO/FSDP, sharding and
-resharding), and `systems/` (inference/training framework mechanics, e.g.
+memory hierarchy, bandwidth/latency, numeric formats) and `systems/` (inference/training framework mechanics, e.g.
 continuous batching, PagedAttention, KV cache management, scheduling).
 Further themes (e.g. profiling methodology) may become categories later.
 When adding a task: pick the closest existing category (or create the
