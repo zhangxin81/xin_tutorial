@@ -42,6 +42,11 @@ def layout_score(history, layout):
     steps, layers, _ = history.shape
     ranks, slots = layout.shape[1:]
     ordered = history.gather(2, layout.flatten(1).expand(steps, -1, -1).long())
+    if ranks * slots > history.shape[-1]:
+        physical = layout.flatten(1).long()
+        copies = history.new_zeros((layers, history.shape[-1]))
+        copies.scatter_add_(1, physical, physical.new_ones(physical.shape))
+        ordered = ordered / copies.gather(1, physical)
     return ordered.reshape(steps, layers, ranks, slots).sum(-1).amax(-1).sum(0)
 
 
@@ -50,7 +55,7 @@ class Layout:
         self.upstream = upstream
         self.device = device
         self.ranks = args.ranks
-        self.capacity = args.experts // args.ranks
+        self.capacity = (args.experts + getattr(args, "extra", 0)) // args.ranks
         self.torch = torch
 
     def __call__(self, history, previous=None):
@@ -100,8 +105,8 @@ class Mirror:
             after,
             self.dist.group.WORLD,
         )
-        # With one copy per logical expert, each rank that loses an expert sends it.
+        # A destination fetches each missing expert once, even with local duplicates.
         moved = sum(
-            len(set(o) - set(n)) for i in changed for o, n in zip(old[i], new[i])
+            len(set(n) - set(o)) for i in changed for o, n in zip(old[i], new[i])
         )
         return moved * weights[0].shape[1] * weights[0].element_size()

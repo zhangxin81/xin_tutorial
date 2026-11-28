@@ -59,11 +59,18 @@ def placements(history, a, policy, previous=None):
     return result
 
 
-def split_plan(ids, layout, ranks):
+def split_plan(ids, layout, ranks, extra=0):
     capacity = len(layout[0])
     position = np.argsort(np.asarray(layout).reshape(-1))
     flat = ids.reshape(ranks, -1)
-    slots = position[flat]
+    if extra:
+        copies = np.bincount(np.asarray(layout).reshape(-1))
+        starts = copies.cumsum() - copies
+        token = np.arange(ids.shape[-2] // ranks).repeat(ids.shape[-1])
+        number = (np.arange(ranks)[:, None] + token[None, :]) % copies[flat]
+        slots = position[starts[flat] + number]
+    else:
+        slots = position[flat]
     target = slots // capacity
     matrix = np.array([np.bincount(row, minlength=ranks) for row in target])
     return slots, target, matrix
@@ -168,7 +175,7 @@ def grouped(x, w, offsets, hidden, mid, torch):
 
 
 def forward(x, w, ids, mix, layout, rank, a, torch, dist):
-    slots, target, matrix = split_plan(ids, layout, a.ranks)
+    slots, target, matrix = split_plan(ids, layout, a.ranks, getattr(a, "extra", 0))
     out_splits, in_splits = matrix[rank].tolist(), matrix[:, rank].tolist()
     order = torch.as_tensor(np.argsort(target[rank], kind="stable"), device=x.device)
     slot = torch.as_tensor(slots[rank] % len(layout[0]), device=x.device)

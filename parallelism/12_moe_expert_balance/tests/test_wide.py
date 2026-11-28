@@ -50,3 +50,21 @@ def test_upstream_layout_score_uses_per_step_maximum_per_layer():
     split = torch.tensor([[[0, 2], [1, 3]]])
     assert layout_score(counts, grouped).tolist() == [40]
     assert layout_score(counts, split).tolist() == [20]
+
+
+def test_replica_routing_preserves_logical_experts_and_splits_real_counts():
+    layout = [[0, 1], [0, 2]]
+    ids = np.array([[0], [0], [0], [0]])
+    slots, _, matrix = split_plan(ids, layout, ranks=2, extra=1)
+    np.testing.assert_array_equal(
+        np.asarray(layout).reshape(-1)[slots], ids.reshape(2, 2)
+    )
+    np.testing.assert_array_equal(matrix, [[1, 1], [1, 1]])
+
+
+def test_brief_hotspot_returns_before_the_first_post_shift_update():
+    from moe_lab.eplb_scenarios import phase
+
+    assert [phase("brief", s, 32, 16) for s in (31, 32, 47, 48)] == [0, 1, 1, 0]
+    assert phase("persistent", 48, 32, 16) == 1
+    assert phase("steady", 48, 32, 16) == 0
