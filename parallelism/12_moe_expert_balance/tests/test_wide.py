@@ -38,3 +38,15 @@ def test_move_plan_preserves_expert_identity_and_matches_peers():
         for s, sources in enumerate(send):
             assert [old[r][i] for i in sources] == [new[s][j] for j in plan[s][1][r]]
         assert len(local) + sum(map(len, recv)) == 2
+
+
+def test_upstream_layout_score_uses_per_step_maximum_per_layer():
+    import torch
+
+    from moe_lab.deepinfer_eplb import layout_score
+
+    counts = torch.tensor([[[10, 10, 0, 0]], [[0, 0, 10, 10]]])
+    grouped = torch.tensor([[[0, 1], [2, 3]]])
+    split = torch.tensor([[[0, 2], [1, 3]]])
+    assert layout_score(counts, grouped).tolist() == [40]
+    assert layout_score(counts, split).tolist() == [20]

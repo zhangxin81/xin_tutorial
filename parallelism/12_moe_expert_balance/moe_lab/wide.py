@@ -198,6 +198,18 @@ def bench(a, batches, calibration):
     import torch
     import torch.distributed as dist
 
+    compare = a.deepinfer_src is not None
+    policies = POLICIES
+    if compare:
+        from .deepinfer_eplb import Layout, Mirror, load
+
+        if int(os.environ.get("LOCAL_WORLD_SIZE", 0)) != a.ranks:
+            raise ValueError(
+                "DeepInfer mirror comparison requires all ranks on one node"
+            )
+        upstream_policy, upstream_shuffle = load(a.deepinfer_src)
+        policies = (*POLICIES, "upstream_policy", "upstream_mirror")
+
     rank = int(os.environ["LOCAL_RANK"])
     torch.cuda.set_device(rank)
     dev = torch.device("cuda", rank)
@@ -215,10 +227,18 @@ def bench(a, batches, calibration):
         w.normal_(std=0.02, generator=g)
         owned.append(w)
     layout = base
+    native_layout = Layout(upstream_policy, dev, a, torch) if compare else None
+    mirror = (
+        Mirror(upstream_shuffle, owned[0], a.ranks, torch, dist) if compare else None
+    )
     sl = slice(rank * a.tokens, (rank + 1) * a.tokens)
 
-    def replace(new):
+    def replace(new, use_mirror=False):
         nonlocal layout
+        if use_mirror:
+            payload = mirror.replace(owned, layout, new)
+            layout = new
+            return payload
         payload = 0
         for layer in range(a.layers):
             owned[layer], size = migrate(
@@ -249,10 +269,18 @@ def bench(a, batches, calibration):
     try:
         reference = None
         for repeat in range(a.repeats):
-            order = POLICIES[repeat % 3 :] + POLICIES[: repeat % 3]
+            # For five arms, put each arm in a different position for each repeat.
+            offset = (repeat * (2 if compare else 1)) % len(policies)
+            order = policies[offset:] + policies[:offset]
             for policy in order:
                 history = list(calibration)
-                replace(placements(history, a, policy))
+                native = policy.startswith("upstream_")
+                use_mirror = policy == "upstream_mirror"
+                dynamic = policy == "dynamic" or native
+                initial = (
+                    native_layout(history) if native else placements(history, a, policy)
+                )
+                replace(initial, use_mirror)
                 for _ in range(a.warmup):
                     out = run(batches[0])
                 if reference is None:
@@ -266,11 +294,14 @@ def bench(a, batches, calibration):
                     start = time.perf_counter()
                     payload = 0
                     policy_s = migration_s = 0.0
-                    if policy == "dynamic" and step and step % a.interval == 0:
-                        new = placements(history, a, policy, layout)
+                    if dynamic and step and step % a.interval == 0:
+                        if native:
+                            new = native_layout(history, layout)
+                        else:
+                            new = placements(history, a, policy, layout)
                         policy_s = time.perf_counter() - start
                         before = time.perf_counter()
-                        payload = replace(new)
+                        payload = replace(new, use_mirror)
                         torch.cuda.synchronize()
                         migration_s = time.perf_counter() - before
                     out = run(batch)
@@ -283,7 +314,7 @@ def bench(a, batches, calibration):
                         torch.testing.assert_close(
                             run(batch), out, atol=0.0005, rtol=0.01
                         )
-                        replace(cur)
+                        replace(cur, use_mirror)
                     values = torch.tensor(
                         [step_s, policy_s, migration_s], dtype=torch.float64, device=dev
                     )
@@ -333,6 +364,11 @@ def main():
     p.add_argument(
         "--trace", type=Path, help="Optional calibration + evaluation .npy of top-k IDs"
     )
+    p.add_argument(
+        "--deepinfer-src",
+        type=Path,
+        help="Add upstream EPLB arms from a DeepInfer checkout",
+    )
     p.add_argument("--output", type=Path, required=True)
     a = p.parse_args()
     if (
@@ -355,6 +391,8 @@ def main():
         p.error("Sizes must be positive")
     if a.experts % a.ranks or a.topk > a.experts:
         p.error("experts must divide evenly into ranks, topk <= experts")
+    if a.mode != "bench" and a.deepinfer_src is not None:
+        p.error("--deepinfer-src is available in GPU bench mode only")
     a.trace_data = None
     if a.trace:
         a.trace_data = np.load(a.trace, mmap_mode="r", allow_pickle=False)
