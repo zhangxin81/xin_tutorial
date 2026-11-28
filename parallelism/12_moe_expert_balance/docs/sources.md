@@ -2,6 +2,8 @@
 
 这份 Demo 用 PyTorch 重写了一个 MoE 层，没有裁剪、打包完整推理引擎。主体只有逻辑路由、物理槽位、token 分发、SwiGLU 专家计算和结果合并。这样读者不需要先弄懂模型加载器、KV cache 或服务调度器。
 
+下面的计数和广播说明针对入门版。48 层版本另有[直接运行 DeepInfer 放置函数和 NVLink 搬运代码的对照](wide.md#对照-deepinfer-的放置和权重搬运)。
+
 ## 静态布局参考 vLLM 的装箱方法
 
 [vLLM DefaultEplbPolicy](https://github.com/vllm-project/vllm/blob/09a982f0f1fa401f9a26472984ee09c5ecf84695/vllm/distributed/eplb/policy/default.py) 中的 `balanced_packing` 按负载降序，把专家分给当前最轻、仍有槽位的 GPU。Demo 的 `rebalance(..., step_aware=False)` 先把历史计数相加，再尝试每个未满的 GPU，选择预计最忙 GPU 接收量最小的放法。每卡槽位数相等。

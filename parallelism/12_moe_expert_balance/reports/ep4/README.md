@@ -2,6 +2,8 @@
 
 四张同机 H100 80 GB，GPU 两两连接为 NV18。PyTorch 2.14.0+cu130、CUDA 13.0、NCCL 2.30.7。BF16、Top-10、hidden 2,560、expert intermediate 640；无权重副本。每种策略三轮，每轮 16 步，第 8 步切换热点。数据来自合成路由与随机权重的 MoE 子图，未加载模型或运行推理服务。
 
+另有[同一 Demo 内直接运行 DeepInfer 放置与 NVLink 搬运函数的五轮对照](deepinfer/README.md)。
+
 ## 吞吐和接收量
 
 输入 token/s 为三轮中位数，括号保留三轮值。负载比先按每层每步的最忙卡 / 平均卡计算，再取平均。

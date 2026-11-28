@@ -50,3 +50,36 @@ ep4 bench --skew mild --tokens 512 --output runs/wide-mild.json
 输出每步最慢 rank 的整栈毫秒数、在线布局规划、同步迁移、传给 NCCL 的跨卡权重
 payload。吞吐从全组输入 token 数与整栈时间计算，同一 token 经过 48 层也只计一次。
 这里测的是组合了分发、专家计算、回传的 48 层 MoE 子图，不是服务吞吐。
+
+## 对照 DeepInfer 的放置和权重搬运
+
+[五轮结果和数据](../reports/ep4/deepinfer/README.md)。
+
+在同一台有 NVLink 的机器上，用 `--deepinfer-src` 加两个对照。它直接跑
+DeepInfer 的公开 `policy.py` 和 `shuffle.py`，不用安装或启动完整引擎。
+保留同一批输入、合成路由、BF16 权重、每卡槽位数、检查周期和 5% 门槛。
+
+| 运行名称 | 放置策略 | 跨卡搬运 |
+| --- | --- | --- |
+| `dynamic` | Demo 的 Python 策略 | NCCL all-to-all |
+| `upstream_policy` | DeepInfer 的放置函数 | NCCL all-to-all |
+| `upstream_mirror` | 同一个 DeepInfer 放置函数 | DeepInfer 的 NVLink 权重镜像 |
+
+`upstream_policy` 和 `upstream_mirror` 使用同样的布局变化，用来单独对照搬法。
+DeepInfer 代码通过显式指定的源码目录加载；这个实验不会自动下载依赖，也不会
+在镜像路径不可用时偷偷退回 all-to-all。
+
+```bash
+git init /tmp/deepinfer-eplb
+git -C /tmp/deepinfer-eplb fetch --depth 1 https://github.com/deepseek-ai/DeepInfer.git a679bb86ce36e883a98a97733492b686e5b9a08e
+git -C /tmp/deepinfer-eplb checkout --detach FETCH_HEAD
+ep4 bench --deepinfer-src /tmp/deepinfer-eplb --tokens 512 --repeats 5 \
+  --output runs/wide-deepinfer-stress.json
+ep4 bench --deepinfer-src /tmp/deepinfer-eplb --tokens 512 --skew mild \
+  --repeats 5 --output runs/wide-deepinfer-mild.json
+```
+
+这两条的 `migration_bytes` 都是新布局需要跨卡的专家权重大小，
+不包含卡内拷贝，也不是硬件采样到的链路总字节数。镜像缓冲可复用，
+初始化和首轮布局不计时。这个对照用的是 Demo 的路由、前向和重排时机，
+不测 DeepInfer 服务吞吐，也未开启专家副本。
